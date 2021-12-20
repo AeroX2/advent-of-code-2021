@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -14,43 +15,24 @@ func check(e error) {
 	}
 }
 
-type Pair struct {
-	parent_pair *Pair
-
-	left_pair   *Pair
-	left_value  int
-	right_pair  *Pair
-	right_value int
-}
-
-func (pair Pair) add(other_pair Pair) Pair {
-	return Pair{
-		nil,
-		&pair,
-		-1,
-		&other_pair,
-		-1,
-	}
-}
-
-func find_helper(pair *Pair, depth int) (*Pair, int) {
+func find_helper(node *Node, depth int) (*Node, int) {
 	if depth == 4 {
-		return pair, 0
+		return node, 0
 	}
 
-	if pair.left_value > 9 || pair.right_value > 9 {
-		return pair, 1
+	if node.left.value > 9 || node.right.value > 9 {
+		return node, 1
 	}
 
-	if pair.left_pair != nil {
-		p, r := find_helper(pair.left_pair, depth+1)
+	if node.left.point != nil {
+		p, r := find_helper(node.left.point, depth+1)
 		if r != -1 {
 			return p, r
 		}
 	}
 
-	if pair.right_pair != nil {
-		p, r := find_helper(pair.right_pair, depth+1)
+	if node.right.point != nil {
+		p, r := find_helper(node.right.point, depth+1)
 		if r != -1 {
 			return p, r
 		}
@@ -58,161 +40,161 @@ func find_helper(pair *Pair, depth int) (*Pair, int) {
 	return nil, -1
 }
 
-func (pair *Pair) find() (*Pair, int) {
-	p, r := find_helper(pair, 0)
-	for p.parent_pair != nil {
-		p = p.parent_pair
-	}
+func (node *Node) find() (*Node, int) {
+	p, r := find_helper(node, 0)
 	return p, r
 }
 
-func explode_helper(pair *Pair, explode int, order bool) bool {
-	if pair.left_value != -1 {
-		pair.left_value += explode
-		return true
-	}
+func (node *Node) explode() *Node {
 
-	if pair.right_value != -1 {
-		pair.right_value += explode
-		return true
-	}
+	return nil
+}
 
-	if pair.parent_pair == nil {
-		return true
-	}
+func (node *Node) split() Node {
+	if node.left.value > 9 {
+		q := float64(node.left.value) / 2
+		a := int(math.Ceil(q))
+		b := int(math.Floor(q))
 
-	p := pair.parent_pair
-	if order {
-		if explode_helper(p.left_pair, explode, order) ||
-			explode_helper(p.right_pair, explode, order) {
-			return true
-		}
-	} else {
-		if explode_helper(p.right_pair, explode, order) ||
-			explode_helper(p.left_pair, explode, order) {
-			return true
+		node.left.value = -1
+		node.left.point = &Node{
+			node,
+			NodeV{a, nil},
+			NodeV{b, nil},
 		}
 	}
-	return false
-}
+	if node.right.value > 9 {
+		q := float64(node.right.value) / 2
+		a := int(math.Ceil(q))
+		b := int(math.Floor(q))
 
-func (pair *Pair) explode() *Pair {
-	if pair.parent_pair.left_pair != nil {
-		explode_helper(pair.parent_pair, pair.right_value, false)
-		pair.parent_pair.left_pair = nil
-	} else if pair.parent_pair.right_pair != nil {
-		explode_helper(pair.parent_pair, pair.left_value, true)
-		pair.parent_pair.right_pair = nil
+		node.right.value = -1
+		node.right.point = &Node{
+			node,
+			NodeV{a, nil},
+			NodeV{b, nil},
+		}
 	}
 
-	return pair
+	if node.left.point != nil {
+		node.left.point.split()
+	}
+	if node.right.point != nil {
+		node.right.point.split()
+	}
+	return *node
 }
 
-func (pair *Pair) split() {
+func (node Node) parent_() Node {
+	for node.parent != nil {
+		node = *node.parent
+	}
+	return node
 }
 
-func print_helper(pair Pair) string {
-	if pair.left_value != -1 && pair.right_value != -1 {
-		return "[" + strconv.Itoa(pair.left_value) + "," + strconv.Itoa(pair.right_value) + "]"
+func print_helper(node Node) string {
+	if node.left.value != -1 && node.right.value != -1 {
+		return "[" + strconv.Itoa(node.left.value) + "," + strconv.Itoa(node.right.value) + "]"
 	}
 
 	ls := ""
-	if pair.left_pair != nil {
-		ls = print_helper(*pair.left_pair)
+	if node.left.point != nil {
+		ls = print_helper(*node.left.point)
 	} else {
-		ls = strconv.Itoa(pair.left_value)
+		ls = strconv.Itoa(node.left.value)
 	}
 
 	rs := ""
-	if pair.right_pair != nil {
-		rs = print_helper(*pair.right_pair)
+	if node.right.point != nil {
+		rs = print_helper(*node.right.point)
 	} else {
-		rs = strconv.Itoa(pair.right_value)
+		rs = strconv.Itoa(node.right.value)
 	}
 
 	return "[" + ls + "," + rs + "]"
 }
 
-func (pair Pair) print() string {
-	return print_helper(pair)
+func (node Node) print() {
+	fmt.Println(print_helper(node.parent_()))
 }
 
-func (pair Pair) magnitude() int {
+func (node Node) magnitude() int {
 	return 0
 }
 
-func parse(line string) Pair {
-	s := make([]interface{}, 0)
+type NodeV struct {
+	value int
+	point *Node
+}
 
+type Node struct {
+	parent *Node
+	left   NodeV
+	right  NodeV
+}
+
+func parse(line string) Node {
+
+	s := make([]bool, 1)
+	s[0] = true
+
+	var last_parent *Node
+	var parent *Node
 	for _, c := range line {
 		n := len(s) - 1
-		if c == '[' || c == ',' || unicode.IsDigit(c) {
-			s = append(s, string(c))
+		if c == '[' {
+			new_node := Node{parent, NodeV{-1, nil}, NodeV{-1, nil}}
+			if parent != nil {
+				if s[n] {
+					parent.left.point = &new_node
+				} else {
+					parent.right.point = &new_node
+				}
+			}
+			parent = &new_node
+			s = append(s, true)
+		} else if c == ',' {
+			s[n] = false
+		} else if unicode.IsDigit(c) {
+			if s[n] {
+				parent.left.value = int(c - '0')
+			} else {
+				parent.right.value = int(c - '0')
+			}
 		} else if c == ']' {
-			l := s[n-2]
-			r := s[n]
-
-			var left_pair *Pair
-			var right_pair *Pair
-			left_value := -1
-			right_value := -1
-
-			if v, ok := l.(string); ok {
-				q, err := strconv.Atoi(v)
-				check(err)
-				left_value = q
-			} else {
-				q, _ := l.(Pair)
-				left_pair = &q
-			}
-
-			if v, ok := r.(string); ok {
-				q, err := strconv.Atoi(v)
-				check(err)
-				right_value = q
-			} else {
-				q, _ := r.(Pair)
-				right_pair = &q
-			}
-
-			np := Pair{
-				nil,
-				left_pair,
-				left_value,
-				right_pair,
-				right_value,
-			}
-			if left_pair != nil {
-				left_pair.parent_pair = &np
-			}
-			if right_pair != nil {
-				right_pair.parent_pair = &np
-			}
-
-			s = s[:n-3]
-			s = append(s, np)
+			s = s[:n]
+			last_parent = parent
+			parent = parent.parent
 		}
 	}
-	return s[0].(Pair)
+	return *last_parent
 }
 
 func main() {
 	data, err := os.ReadFile("../example2.txt")
 	check(err)
 
-	pairs := make([]Pair, 0)
+	pairs := make([]Node, 0)
 	for _, line := range strings.Split(string(data), "\n") {
 		pairs = append(pairs, parse(line))
 	}
 
-	for _, pair := range pairs {
-		p, r := pair.find()
-		if r == 0 {
-			// p = p.explode()
-		} else if r == 1 {
-			p.split()
-		}
+	pairs[0].left.value += 5
 
-		fmt.Println(p.print())
+	for _, p := range pairs {
+		mtype := 0
+		var node *Node
+		for mtype != -1 {
+			node, mtype = p.find()
+			if mtype == 0 {
+				fmt.Println("explode")
+				p = *node.explode()
+				p.print()
+			} else if mtype == 1 {
+				fmt.Println("split")
+				p = node.split()
+				p.print()
+			}
+		}
 	}
 }
