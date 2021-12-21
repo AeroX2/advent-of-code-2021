@@ -61,18 +61,83 @@ func generate_all_rotations() []Matrix {
 	return rotations
 }
 
-type Beacon struct {
+type Coord struct {
 	x int
 	y int
 	z int
 }
-
+type Beacon Coord
 type Scanner struct {
-	beacons []Beacon
+	index      int
+	beacons    []Beacon
+	true_coord Coord
+}
+
+func (scanner Scanner) apply_rotation(rotation Matrix) Scanner {
+	beacons := make([]Beacon, len(scanner.beacons))
+	copy(beacons, scanner.beacons)
+
+	for i, beacon := range beacons {
+		beacons[i].x = beacon.x*rotation[0][0] + beacon.y*rotation[0][1] + beacon.z*rotation[0][2]
+		beacons[i].y = beacon.x*rotation[1][0] + beacon.y*rotation[1][1] + beacon.z*rotation[1][2]
+		beacons[i].z = beacon.x*rotation[2][0] + beacon.y*rotation[2][1] + beacon.z*rotation[2][2]
+	}
+	return Scanner{scanner.index, beacons, scanner.true_coord}
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+func (scanner Scanner) apply_translation(translation Coord) *Scanner {
+	beacons := make([]Beacon, len(scanner.beacons))
+	copy(beacons, scanner.beacons)
+
+	for i := range beacons {
+		beacons[i].x += translation.x
+		beacons[i].y += translation.y
+		beacons[i].z += translation.z
+	}
+	return &Scanner{scanner.index, beacons, Coord{-1, -1, -1}}
+}
+
+func (scanner Scanner) compare(other_scanner Scanner) bool {
+	count := 0
+	for _, b1 := range scanner.beacons {
+		for _, b2 := range other_scanner.beacons {
+			if b1.x == b2.x && b1.y == b2.y && b1.z == b2.z { // &&
+				//  abs(b2.x - scanner.true_coord.x) < 1000 &&
+				//  abs(b2.x - scanner.true_coord.x) < 1000 &&
+				//  abs(b2.x - scanner.true_coord.x) < 1000)
+				count++
+				if count >= 6 {
+					return true
+				}
+				break
+			}
+		}
+	}
+	return false
+}
+
+func (scanner Scanner) check(other_scanner Scanner) (*Scanner, *Beacon) {
+	for _, beacon := range scanner.beacons {
+		for _, other_beacon := range other_scanner.beacons {
+			translation := Coord{beacon.x - other_beacon.x, beacon.y - other_beacon.y, beacon.z - other_beacon.z}
+			translated_scanner := other_scanner.apply_translation(translation)
+			if scanner.compare(*translated_scanner) {
+				return translated_scanner, &Beacon{translation.x, translation.y, translation.z}
+			}
+		}
+	}
+	return nil, nil
 }
 
 func main() {
-	data, err := os.ReadFile("../example1.txt")
+	data, err := os.ReadFile("../input1.txt")
 	check(err)
 
 	scanners_data := strings.Split(string(data), "\n\n")
@@ -83,38 +148,45 @@ func main() {
 			d := sna_to_na(strings.Split(beacon, ","))
 			beacons = append(beacons, Beacon{d[0], d[1], d[2]})
 		}
-		scanners[i] = Scanner{beacons}
+		scanners[i] = Scanner{i, beacons, Coord{-1, -1, -1}}
 	}
 
 	fmt.Println(scanners)
 	rotations := generate_all_rotations()
 
-	func check() {
-		for _,beacon := range scanner.beacons {
-			for _,other_beacon := range other_scanner.beacons {
-				translated_beacons = other_scanner.apply_translation(beacon.minus(other_beacon))
-				if (scanner.compare(translated_beacons) >= 12) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	// scanner_map
+	full_scanner := scanners[0]
+	scanners = scanners[1:]
 	for len(scanners) > 0 {
-		scanner := scanners[0]
 		scanner_found := -1
 	outer:
-		for i, other_scanner := range scanners[1:] {
+		for i, other_scanner := range scanners {
 			for _, rotation := range rotations {
-				other_scanner = other_scanner.apply_rotation(rotation)
-				if scanner.check(other_scanner) {
+				other_scanner_rotated := other_scanner.apply_rotation(rotation)
+
+				other_scanner_translated, _ := full_scanner.check(other_scanner_rotated)
+
+				if other_scanner_translated != nil {
 					scanner_found = i
+					for _, beacon := range other_scanner_translated.beacons {
+						found := false
+						for _, beacon2 := range full_scanner.beacons {
+							if beacon.x == beacon2.x && beacon.y == beacon2.y && beacon.z == beacon2.z {
+								found = true
+								break
+							}
+						}
+						if !found {
+							full_scanner.beacons = append(full_scanner.beacons, beacon)
+						}
+					}
+
 					break outer
 				}
 			}
 		}
-		scanners = append(scanners[:scanner_found], scanners[scanner_found+1:]...)
+		if scanner_found != -1 {
+			scanners = append(scanners[:scanner_found], scanners[scanner_found+1:]...)
+		}
 	}
+	fmt.Println(len(full_scanner.beacons))
 }
