@@ -68,9 +68,8 @@ type Coord struct {
 }
 type Beacon Coord
 type Scanner struct {
-	index      int
-	beacons    []Beacon
-	true_coord Coord
+	index   int
+	beacons []Beacon
 }
 
 func (scanner Scanner) apply_rotation(rotation Matrix) Scanner {
@@ -82,7 +81,7 @@ func (scanner Scanner) apply_rotation(rotation Matrix) Scanner {
 		beacons[i].y = beacon.x*rotation[1][0] + beacon.y*rotation[1][1] + beacon.z*rotation[1][2]
 		beacons[i].z = beacon.x*rotation[2][0] + beacon.y*rotation[2][1] + beacon.z*rotation[2][2]
 	}
-	return Scanner{scanner.index, beacons, scanner.true_coord}
+	return Scanner{scanner.index, beacons}
 }
 
 func abs(x int) int {
@@ -101,34 +100,29 @@ func (scanner Scanner) apply_translation(translation Coord) *Scanner {
 		beacons[i].y += translation.y
 		beacons[i].z += translation.z
 	}
-	return &Scanner{scanner.index, beacons, Coord{-1, -1, -1}}
+	return &Scanner{scanner.index, beacons}
 }
 
-func (scanner Scanner) compare(other_scanner Scanner) bool {
+func (scanner Scanner) compare(cache *map[Beacon]bool) bool {
+	v := *cache
 	count := 0
-	for _, b1 := range scanner.beacons {
-		for _, b2 := range other_scanner.beacons {
-			if b1.x == b2.x && b1.y == b2.y && b1.z == b2.z { // &&
-				//  abs(b2.x - scanner.true_coord.x) < 1000 &&
-				//  abs(b2.x - scanner.true_coord.x) < 1000 &&
-				//  abs(b2.x - scanner.true_coord.x) < 1000)
-				count++
-				if count >= 6 {
-					return true
-				}
-				break
+	for _, beacon := range scanner.beacons {
+		if _, ok := v[beacon]; ok { // &&
+			count++
+			if count >= 6 {
+				return true
 			}
 		}
 	}
 	return false
 }
 
-func (scanner Scanner) check(other_scanner Scanner) (*Scanner, *Beacon) {
+func (scanner Scanner) check(other_scanner Scanner, cache *map[Beacon]bool) (*Scanner, *Beacon) {
 	for _, beacon := range scanner.beacons {
 		for _, other_beacon := range other_scanner.beacons {
 			translation := Coord{beacon.x - other_beacon.x, beacon.y - other_beacon.y, beacon.z - other_beacon.z}
 			translated_scanner := other_scanner.apply_translation(translation)
-			if scanner.compare(*translated_scanner) {
+			if translated_scanner.compare(cache) {
 				return translated_scanner, &Beacon{translation.x, translation.y, translation.z}
 			}
 		}
@@ -148,14 +142,19 @@ func main() {
 			d := sna_to_na(strings.Split(beacon, ","))
 			beacons = append(beacons, Beacon{d[0], d[1], d[2]})
 		}
-		scanners[i] = Scanner{i, beacons, Coord{-1, -1, -1}}
+		scanners[i] = Scanner{i, beacons}
 	}
 
-	fmt.Println(scanners)
 	rotations := generate_all_rotations()
 
-	scanner_coords := make([]Beacon, 0)
 	full_scanner := scanners[0]
+	scanner_coords := make([]Beacon, 0)
+
+	cache := make(map[Beacon]bool, 0)
+	for _, beacon := range full_scanner.beacons {
+		cache[beacon] = true
+	}
+
 	scanners = scanners[1:]
 	for len(scanners) > 0 {
 		scanner_found := -1
@@ -163,25 +162,18 @@ func main() {
 		for i, other_scanner := range scanners {
 			for _, rotation := range rotations {
 				other_scanner_rotated := other_scanner.apply_rotation(rotation)
-
-				other_scanner_translated, tb := full_scanner.check(other_scanner_rotated)
+				other_scanner_translated, tb := full_scanner.check(other_scanner_rotated, &cache)
 
 				if other_scanner_translated != nil {
-					scanner_coords = append(scanner_coords, *tb)
 					scanner_found = i
+					scanner_coords = append(scanner_coords, *tb)
+
 					for _, beacon := range other_scanner_translated.beacons {
-						found := false
-						for _, beacon2 := range full_scanner.beacons {
-							if beacon.x == beacon2.x && beacon.y == beacon2.y && beacon.z == beacon2.z {
-								found = true
-								break
-							}
-						}
-						if !found {
+						if _, ok := cache[beacon]; !ok {
+							cache[beacon] = true
 							full_scanner.beacons = append(full_scanner.beacons, beacon)
 						}
 					}
-
 					break outer
 				}
 			}
